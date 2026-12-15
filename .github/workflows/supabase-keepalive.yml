@@ -5,6 +5,11 @@ name: Supabase Keep-Alive
 # long enough to trigger that. The key below is the publishable/anon key
 # already shipped client-side in index.html — not a secret, RLS is what
 # actually protects the data, so hardcoding it here is fine.
+#
+# Only the `apikey` header is sent: sb_publishable_* keys are not JWTs, so
+# passing one as `Authorization: Bearer` gets a 401 at the gateway and the
+# request never reaches Postgres, which Supabase doesn't count as activity.
+# Anything other than a 2xx fails the job so a broken ping is visible.
 
 on:
   schedule:
@@ -19,10 +24,9 @@ jobs:
         run: |
           code=$(curl -sS -o /dev/null -w "%{http_code}" \
             "https://jqzuoqgzqxzabvcrylmm.supabase.co/rest/v1/app_data?select=key&limit=1" \
-            -H "apikey: sb_publishable_1Or2ssuRDBPP5pzZ7ZSOKw_UBUl1b9t" \
-            -H "Authorization: Bearer sb_publishable_1Or2ssuRDBPP5pzZ7ZSOKw_UBUl1b9t")
+            -H "apikey: sb_publishable_1Or2ssuRDBPP5pzZ7ZSOKw_UBUl1b9t")
           echo "Supabase REST responded with HTTP $code"
-          if [ "$code" -ge 500 ]; then
-            echo "Unexpected server error"
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+            echo "Ping did not succeed; project may not register as active"
             exit 1
           fi

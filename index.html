@@ -870,7 +870,13 @@ async function submitLogin(){
   try{
     const client = makeSupabaseClient(remember ? localStorage : sessionStorage);
     const { error } = await client.auth.signInWithPassword({ email, password });
-    if(error){ showLoginGate('Email atau password salah.'); return; }
+    if(error){
+      // Only invalid_credentials means the password is actually wrong; anything else
+      // (paused project, network, 5xx, unconfirmed email) shouldn't be blamed on the user.
+      const badCreds = error.code==='invalid_credentials' || (error.status===400 && /invalid login/i.test(error.message||''));
+      showLoginGate(badCreds ? 'Email atau password salah.' : 'Tidak bisa konek ke server. Coba lagi. ('+(error.message||'error')+')');
+      return;
+    }
     supabaseClient = client;
     try{ await loadCloudCache(); }
     catch(e){ cloudCache=null; toast('Tidak bisa konek ke server, pakai mode lokal'); }
